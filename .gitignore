@@ -19,3 +19,5 @@ Thumbs.db
 *_network_export.json
 *_network_export_files/
 *_network_export_history/
+!example_network_export.json
+!example_network_export_files/

@@ -3,20 +3,24 @@ Generate a TD network overview from a TD4LLMs export.
 
 Reads a JSON or JSONL export and produces a markdown file that gives
 an LLM a high-level understanding of the TouchDesigner project --
-operator tree, signal flows, key parameters, and architecture.
+operator tree, signal flows, problems found, key parameters, and
+architecture. Reads every format export_network.py has written,
+including split exports (the part files in the sidecar folder).
 
 Default output is TD_NETWORK.md. Use --update-claude-md to also add
 a reference line to CLAUDE.md so Claude Code picks it up automatically.
 
 Usage:
-    python generate_network_summary.py network_export.json
-    python generate_network_summary.py network_export.json -o TD_NETWORK.md
-    python generate_network_summary.py network_export.json --update-claude-md
-    python generate_network_summary.py network_export.json --template my_template.md
-    python generate_network_summary.py network_export.json --tree-depth 4 --max-params 10
+    python generate_network_summary.py show_network_export.json
+    python generate_network_summary.py show_network_export.jsonl
+    python generate_network_summary.py show_network_export.json -o TD_NETWORK.md
+    python generate_network_summary.py show_network_export.json --update-claude-md
+    python generate_network_summary.py show_network_export.json --template my_template.md
+    python generate_network_summary.py show_network_export.json --tree-depth 4 --max-params 10
 """
 
 import json
+import re
 import argparse
 import sys
 import os
@@ -28,73 +32,126 @@ from pathlib import Path
 
 
 def load_export(path):
-    """Load a JSON or JSONL export file.
+    """Load an export and return its operator tree (dict).
 
-    Returns a normalized operator tree (dict). JSONL files are
-    reconstructed into a tree from their flat path-based entries.
+    Reads every format export_network.py has written:
+      - the current one: {"meta", "graph", "network"} as .json, or .jsonl with
+        meta on line 1 and one node per line (children named in "childPaths");
+        a split .json is reassembled from the part files in its sidecar folder
+      - {"_meta", "graph", "operators"} from the earlier filtering branch
+      - a bare operator tree from the first version
     """
+    return load_export_with_meta(path)[0]
+
+
+def load_export_with_meta(path):
+    """Like load_export, but returns (tree, meta); meta is {} for older formats."""
     path = str(path)
-
     if path.endswith('.jsonl'):
-        return _load_jsonl(path)
+        root, meta = _load_jsonl(path)
+    else:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        if isinstance(data, dict) and 'network' in data and 'meta' in data:
+            root, meta = data['network'], data['meta']
+            sidecar = os.path.join(os.path.dirname(os.path.abspath(path)),
+                                   os.path.splitext(os.path.basename(path))[0] + '_files')
+            root = _fill_parts(root, sidecar)
+        elif isinstance(data, dict) and 'operators' in data:
+            root, meta = data['operators'], {}
+        else:
+            root, meta = data, {}
+    return _normalize_node(root or {}), meta or {}
 
-    with open(path) as f:
-        return _normalize_node(json.load(f))
+
+def _fill_parts(node, sidecar):
+    """Replace split stubs ("detailFile") with the nodes stored in the part files."""
+    if node.get('detailFile'):
+        try:
+            with open(os.path.join(sidecar, node['detailFile']), encoding='utf-8') as f:
+                node = json.load(f)['node']
+        except (OSError, ValueError, KeyError):
+            return node
+    if node.get('children'):
+        node['children'] = [_fill_parts(c, sidecar) for c in node['children']]
+    return node
 
 
 def _load_jsonl(path):
-    """Reconstruct a tree from flat JSONL entries."""
-    ops = []
-    with open(path) as f:
+    """Reconstruct a tree from JSONL entries. Returns (tree, meta)."""
+    entries = []
+    with open(path, encoding='utf-8') as f:
         for line in f:
             line = line.strip()
             if line:
-                ops.append(json.loads(line))
+                entries.append(json.loads(line))
+    meta = {}
+    if entries and 'path' not in entries[0]:
+        head = entries.pop(0)
+        meta = head.get('meta') or head.get('_meta') or {}
+    if not entries:
+        return {}, meta
 
-    if not ops:
-        return {}
+    by_path = {e['path']: e for e in entries if 'path' in e}
+    if any('childPaths' in e for e in entries):
+        for e in by_path.values():
+            kids = e.pop('childPaths', None)
+            if kids:
+                e['children'] = [by_path[k] for k in kids if k in by_path]
+    else:
+        # Earlier JSONL: rebuild parent-child links from the paths
+        for e in by_path.values():
+            parent_path = e['path'].rsplit('/', 1)[0] or '/'
+            if parent_path != e['path'] and parent_path in by_path:
+                by_path[parent_path].setdefault('children', []).append(e)
 
-    # Build lookup by path (skip entries missing a path key)
-    by_path = {op['path']: op for op in ops if 'path' in op}
-
-    # Reconstruct parent-child relationships from paths
-    for op in by_path.values():
-        op_path = op['path']
-        parent_path = op_path.rsplit('/', 1)[0] or '/'
-        if parent_path != op_path and parent_path in by_path:
-            parent = by_path[parent_path]
-            parent.setdefault('children', []).append(op)
-
-    # Root is the entry with path '/' or the shallowest path
-    root = by_path.get('/')
+    root = by_path.get(meta.get('rootPath')) or by_path.get('/')
     if not root:
         root = min(by_path.values(), key=lambda o: o['path'].count('/'))
+    return root, meta
 
-    return _normalize_node(root)
+
+def _flatten_pages(pages):
+    """Current format: {page: {par: entry}} -> {par: value or {expr|bind|export: ...}}."""
+    params = {}
+    for pars in (pages or {}).values():
+        if not isinstance(pars, dict):   # the first version's TDJSON pages: not used here
+            continue
+        for name, entry in pars.items():
+            if not isinstance(entry, dict):          # OUTPUT_MODE 'compact': bare constant
+                params[name] = entry
+            elif 'expr' in entry:
+                params[name] = {'expr': entry['expr']}
+            elif 'bindExpr' in entry:
+                params[name] = {'bind': entry['bindExpr']}
+            elif 'exportSource' in entry:
+                params[name] = {'export': entry['exportSource']}
+            elif 'val' in entry:
+                params[name] = entry['val']
+    return params
 
 
 def _normalize_node(node):
-    """Normalize a node to handle both old and new export formats.
+    """Normalize a node from any export format.
 
-    Old format: inputs/outputs are [{index, path, name}, ...]
-    New format: inputs/outputs are [path, ...]
+    inputs/outputs become lists of paths, and parameters become one flat
+    "params" dict. The name is filled in from the path when missing.
     """
-    # Normalize inputs
-    if 'inputs' in node:
-        inputs = node['inputs']
-        if inputs and isinstance(inputs[0], dict):
-            node['inputs'] = [inp['path'] for inp in inputs]
+    if 'name' not in node and 'path' in node:
+        node['name'] = node['path'].rstrip('/').rsplit('/', 1)[-1] or '/'
 
-    # Normalize outputs
-    if 'outputs' in node:
-        outputs = node['outputs']
-        if outputs and isinstance(outputs[0], dict):
-            node['outputs'] = [out['path'] for out in outputs]
+    for key, path_key in (('inputs', 'fromPath'), ('outputs', 'toPath')):
+        items = node.get(key)
+        if items and isinstance(items[0], dict):
+            node[key] = [i.get(path_key) or i.get('path') for i in items]
 
-    # Remove pages (old format noise, not useful for CLAUDE.md)
-    node.pop('pages', None)
+    if 'pages' in node:
+        pages = node.pop('pages')
+        if 'params' not in node and isinstance(pages, dict):
+            flat = _flatten_pages(pages)
+            if flat:
+                node['params'] = flat
 
-    # Recurse into children
     for child in node.get('children', []):
         _normalize_node(child)
 
@@ -338,6 +395,8 @@ DEFAULT_TEMPLATE = """\
 
 {containers}
 
+{diagnostics}
+
 {signal_flows}
 
 {parameters}
@@ -360,7 +419,7 @@ def generate(export_path, template_path=None, tree_depth=3, max_params=20):
     Returns:
         The generated markdown as a string.
     """
-    root = load_export(export_path)
+    root, meta = load_export_with_meta(export_path)
     stats = analyze(root)
 
     # Render sections
@@ -370,6 +429,7 @@ def generate(export_path, template_path=None, tree_depth=3, max_params=20):
     signal_flows = _render_signal_flows(stats)
     parameters = _render_parameters(stats, max_params)
     family_reference = _render_family_reference(stats)
+    diagnostics = _render_diagnostics(meta)
 
     if template_path:
         with open(template_path) as f:
@@ -377,14 +437,40 @@ def generate(export_path, template_path=None, tree_depth=3, max_params=20):
     else:
         template = DEFAULT_TEMPLATE
 
-    return template.format(
+    md = template.format(
         overview=overview,
         tree=tree,
         containers=containers,
         signal_flows=signal_flows,
         parameters=parameters,
         family_reference=family_reference,
+        diagnostics=diagnostics,
     )
+    return re.sub(r'\n{3,}', '\n\n', md)   # empty sections leave no gaps
+
+
+def _render_diagnostics(meta, limit=15):
+    """Problems export_network.py found (current format only; empty for older exports)."""
+    diags = meta.get('diagnostics') or []
+    summary = meta.get('diagnosticSummary') or {}
+    if not diags and not summary:
+        return ""
+    lines = ["## Problems Found", "",
+             f"{summary.get('error', 0)} errors, {summary.get('warning', 0)} warnings, "
+             f"{summary.get('info', 0)} info at export time. Full list: `meta.diagnostics` in the export.", ""]
+    worst = [d for d in diags if d.get('severity') in ('error', 'warning')][:limit]
+    for d in worst:
+        msg = ' '.join(str(d.get('message', '')).split())
+        if len(msg) > 160:
+            msg = msg[:159] + '…'
+        line = f"- **{d['severity']}** `{d.get('path')}` ({d.get('kind')}): {msg}"
+        if d.get('downstream'):
+            line += f" -- affects {len(d['downstream'])} node(s) downstream"
+        lines.append(line)
+    rest = len([d for d in diags if d.get('severity') in ('error', 'warning')]) - len(worst)
+    if rest > 0:
+        lines.append(f"- ...and {rest} more")
+    return '\n'.join(lines)
 
 
 def _render_overview(stats):
@@ -493,7 +579,7 @@ def _render_family_reference(stats):
         'SOP': 'Surface Operators -- 3D geometry, meshes, points',
         'DAT': 'Data Operators -- tables, text, scripts, web data',
         'MAT': 'Material Operators -- shaders, materials, PBR',
-        'POP': 'Particle Operators -- particle systems (legacy)',
+        'POP': 'Point Operators -- GPU points, particles and geometry',
     }
 
     lines = []
@@ -619,7 +705,7 @@ def _resolve_update_claude_md(args):
 def main():
     parser = argparse.ArgumentParser(
         description='Generate a TD network overview from a TD4LLMs export.',
-        epilog='Example: python generate_claude_md.py export.json'
+        epilog='Example: python generate_network_summary.py show_network_export.json'
     )
     parser.add_argument('export_file',
                         help='Path to the JSON or JSONL network export')

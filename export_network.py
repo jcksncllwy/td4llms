@@ -1,5 +1,5 @@
 """
-export_network.py   Version 2026-12-06.30
+export_network.py   Version 2026-12-06.31
 
 Export a TouchDesigner network to JSON (plus a README and sidecar files) so an LLM
 such as Claude Code or GitHub Copilot can read it, and so problems in the project
@@ -11,6 +11,7 @@ start path falls back to the project root and the script cannot exclude itself.
 
 Outputs, next to the .toe file:
     <project>_network_export.json            the network and all diagnostics
+                                             (.jsonl with OUTPUT_FORMAT = 'jsonl': one node per line)
     <project>_network_export_files/          sidecar folder
         00_README.md                         how to read the export, outline, diagnostics summary
         01_index.json                        one entry per COMP: size, problems inside, where its detail is
@@ -65,6 +66,9 @@ Options (edit below):
     SPLIT_PART_KB        a COMP subtree larger than this becomes its own part file
     READ_UNCOOKED_OUTPUT also read the output of nodes that have never cooked (cooks them)
     STRIP_SAVE_NUMBER    name the export after show.toe when TD has saved show.7.toe
+    OUTPUT_MODE          'full', 'compact' (same content, fewer tokens) or 'summary' (structure and problems only)
+    OUTPUT_FORMAT        'json' (nested) or 'jsonl' (one node per line, meta and graph on line 1)
+    WRITE_GRAPH          add a top-level edge list of every wire and resolved reference
 """
 
 import json
@@ -113,9 +117,17 @@ INCLUDE_ANNOTATIONS   = True   # export annotations, comments and network boxes,
 READ_UNCOOKED_OUTPUT  = False  # True = also read output of never-cooked nodes. That makes TD cook them,
                                # which runs the callbacks of Script operators during the export.
 INTERFACE_MAX_LINES   = 400    # cap on the README's list of custom parameters
+OUTPUT_MODE           = 'full'  # 'full'    = everything (default)
+                                # 'compact' = the same information in fewer tokens: no indentation, and
+                                #             constant parameters as bare values ("tx": 0.5)
+                                # 'summary' = structure and problems only: tree, wiring, flags, diagnostics and
+                                #             the graph; no parameters, DAT content, CHOP samples or custom parameters
+OUTPUT_FORMAT         = 'json'  # 'json'  = one nested JSON file
+                                # 'jsonl' = one line per node (grep-friendly); line 1 holds meta and the graph
+WRITE_GRAPH           = True    # add a top-level "graph": every wire and resolved reference as one edge list
 # ------------------------------------------------------------------------------
 
-SCRIPT_VERSION = "2026-12-06.30"
+SCRIPT_VERSION = "2026-12-06.31"
 _SELF_MARKER = "EXPORT_NETWORK_SCRIPT_MARKER"   # lets the script recognise its own DAT when run via exec()
 
 # Populated at export time; reset in the main block at the bottom.
@@ -138,6 +150,8 @@ _t0            = 0.0
 _self_path     = None
 _once          = set()  # messages already logged once (avoids per-node spam)
 _known_cache   = None   # builtins + TD globals, built lazily
+_DUMP_KW       = {'indent': 2}   # how JSON is written; set from OUTPUT_MODE / OUTPUT_FORMAT at export time
+_main_file     = None   # name of the main export file
 
 
 # -- Logging helpers -----------------------------------------------------------
@@ -493,6 +507,8 @@ def serialize_parameters(operator):
                     pars[par.name] = _par_entry(par)
                     if is_op:
                         _op_par_refs(par, pars[par.name])
+                    if OUTPUT_MODE == 'compact' and set(pars[par.name]) == {'mode', 'val'}:
+                        pars[par.name] = pars[par.name]['val']   # constant: the bare value
 
                 except Exception as e:
                     pars[par.name] = {'error': str(e)}
@@ -1842,16 +1858,17 @@ def _serialize_detail(operator, node):
     # Family-specific content
     try:
         if operator.family == 'DAT' and not unread:
-            dat_data = serialize_dat(operator)
-            if dat_data:
-                node['datContent'] = dat_data
+            if OUTPUT_MODE != 'summary':
+                dat_data = serialize_dat(operator)
+                if dat_data:
+                    node['datContent'] = dat_data
             if not operator.isTable:
                 _check_script_dat(operator, node)
     except Exception as e:
         _log_export_issue(operator, 'DAT content', e)
 
     try:
-        if operator.family == 'CHOP' and INCLUDE_CHOP_SAMPLES and not unread:
+        if operator.family == 'CHOP' and INCLUDE_CHOP_SAMPLES and not unread and OUTPUT_MODE != 'summary':
             chop_data = serialize_chop(operator)
             if chop_data:
                 node['chopData'] = chop_data
@@ -1893,16 +1910,42 @@ def _walk(node):
         yield from _walk(c)
 
 
+def _read_jsonl(path):
+    """Rebuild {meta, graph, network} from an OUTPUT_FORMAT 'jsonl' export."""
+    with open(_fs(path), encoding='utf-8') as f:
+        lines = [ln for ln in f.read().splitlines() if ln.strip()]
+    if not lines:
+        raise ValueError('empty file')
+    head = json.loads(lines[0])
+    nodes = [json.loads(ln) for ln in lines[1:]]
+    by_path = {n['path']: n for n in nodes}
+    for n in nodes:
+        kids = n.pop('childPaths', None)
+        if kids:
+            n['children'] = [by_path[k] for k in kids if k in by_path]
+    root = head.get('meta', {}).get('rootPath')
+    data = {k: v for k, v in head.items() if k != 'jsonl'}
+    data['network'] = by_path.get(root) if root else (nodes[0] if nodes else None)
+    return data
+
+
 def _load_previous(json_path, sidecar_dir):
     """
     Read the previous export before this one overwrites it (and before the sidecar
-    folder is cleaned), reassembling a split export. Returns (data, problem).
+    folder is cleaned), reassembling a split export. `json_path` is the .json name;
+    a .jsonl export beside it is read instead when it is newer. Returns (data, problem).
     """
-    if not os.path.isfile(_fs(json_path)):
+    jsonl_path = os.path.splitext(json_path)[0] + '.jsonl'
+    found = [p for p in (json_path, jsonl_path) if os.path.isfile(_fs(p))]
+    if not found:
         return None, 'no previous export'
+    newest = max(found, key=lambda p: os.path.getmtime(_fs(p)))
     try:
-        with open(_fs(json_path), encoding='utf-8') as f:
-            data = json.load(f)
+        if newest.endswith('.jsonl'):
+            data = _read_jsonl(newest)
+        else:
+            with open(_fs(newest), encoding='utf-8') as f:
+                data = json.load(f)
     except Exception as e:
         return None, f'previous export could not be read ({type(e).__name__}: {e})'
 
@@ -1924,12 +1967,13 @@ def _load_previous(json_path, sidecar_dir):
 
 
 _VOLATILE_DIAG_KINDS = {'slow-cook'}
+_compare_light = False   # set by _compare_exports when either export is a 'summary'
 
 
 def _par_sig(entry):
     """What a parameter is set to, ignoring its evaluated value (which can change every frame)."""
-    if not isinstance(entry, dict):
-        return repr(entry)
+    if not isinstance(entry, dict):   # OUTPUT_MODE 'compact' stores a constant as its bare value
+        return f"val:{json.dumps(entry, sort_keys=True, default=str)}"
     for k in ('expr', 'bindExpr', 'exportSource', 'val', 'error'):
         if k in entry:
             return f"{k}:{json.dumps(entry[k], sort_keys=True, default=str)}"
@@ -1973,6 +2017,8 @@ def _node_sig(n):
                                                   'encloses': a.get('encloses', [])} for a in n.get('annotations', [])}
     sig['id'] = n.get('opId')
     sig['pos'] = n.get('nodePos')
+    if _compare_light:   # one side is a 'summary' export: compare only what both sides have
+        sig.update(pars={}, custom={}, content=None, ext=[], pos=None)
     return sig
 
 
@@ -2038,6 +2084,12 @@ def _compare_exports(prev, network, diagnostics):
         out['note'] = (f"not compared: the previous export started at {pm.get('rootPath')}, this one at "
                        f"{network['path'] if network else None}")
         return out
+    global _compare_light
+    prev_mode = (pm.get('options') or {}).get('outputMode', 'full')
+    _compare_light = 'summary' in (prev_mode, OUTPUT_MODE)
+    if _compare_light:
+        out['modeNote'] = (f"the previous export used OUTPUT_MODE '{prev_mode}' and this one '{OUTPUT_MODE}', so parameters, "
+                           'custom parameters, DAT content, extensions and positions were not compared')
     old = {n['path']: n for n in _walk(prev.get('network')) if not n.get('excluded') and not n.get('detailFile')}
     new = {n['path']: n for n in _walk(network) if not n.get('excluded')}
     old_sig = {p: _node_sig(n) for p, n in old.items()}
@@ -2114,7 +2166,7 @@ def _plan_split(network, limit_bytes):
 
     def size(node, is_root):
         own = {k: v for k, v in node.items() if k != 'children'}
-        total = len(json.dumps(own, indent=2, default=str))
+        total = len(json.dumps(own, default=str, **_DUMP_KW))
         for c in node.get('children', []):
             total += size(c, False)
         if not is_root and node.get('family') == 'COMP' and node.get('children') and total > limit_bytes:
@@ -2327,7 +2379,18 @@ def _build_readme(meta, network):
     L.append('')
     L.append('## What is in this export')
     L.append('')
-    L.append(f"- `{_export_name}.json`: the whole network (`network`) and all diagnostics (`meta.diagnostics`).")
+    if OUTPUT_FORMAT == 'jsonl':
+        L.append(f"- `{_main_file}`: one JSON object per line. Line 1 holds `meta` (with all diagnostics in `meta.diagnostics`)"
+                 + (" and `graph`" if meta.get('graphEdges') else '') + "; every other line is one node, with `childPaths` "
+                 "naming its children. Search it by path: `grep '\"path\": \"/project1/geo1\"'`.")
+    else:
+        L.append(f"- `{_main_file}`: the whole network (`network`) and all diagnostics (`meta.diagnostics`)"
+                 + ("; `graph` lists every wire and reference as one edge list" if meta.get('graphEdges') else '') + '.')
+    if OUTPUT_MODE != 'full':
+        L.append(f"- Made with OUTPUT_MODE `{OUTPUT_MODE}`: " + (
+            'constant parameters are bare values (`"tx": 0.5`); the JSON has no indentation.' if OUTPUT_MODE == 'compact' else
+            'structure and problems only. Parameters, DAT content, CHOP samples and custom parameters are left out; '
+            'the diagnostics were still made from the full detail. Export again with `full` to see the values.'))
     L.append('- This file: orientation, a summary of the diagnostics, and an outline of the network.')
     if meta.get('index'):
         L.append('- `01_index.json` (this folder): one entry per COMP with its node count, the problems at or below it, '
@@ -2532,7 +2595,11 @@ def _build_readme(meta, network):
         ('output', 'resolution/format (TOP), channel layout (CHOP), element counts (SOP/POP), table size (DAT)'),
         ('pages', 'parameters by page, only those not at their default (unless INCLUDE_DEFAULTS). Each has `mode`; '
                   '`val` for constants; `expr` or `bindExpr` for expressions/binds; `evaluated` for the current value; '
-                  '`evalError` when an expression fails, with the underlying Python error in `cause`'),
+                  '`evalError` when an expression fails, with the underlying Python error in `cause`. '
+                  "With OUTPUT_MODE 'compact' a constant is its bare value (`\"tx\": 0.5`)"),
+        ('graph', 'top level, beside `meta` and `network`: every wire and resolved reference as rows of '
+                  '`[kind, from, to, detail]`, pointing the way data flows. Kinds are `wire`, `into-comp`, `out-of-comp`, '
+                  '`expression`, `bind`, `opParameter`, `export`. Use it to trace what feeds what without walking the tree'),
         ('inputs / outputs', 'wires with connector indices'),
         ('references', 'what this node depends on besides wires: `resolved` entries give `to` (target path), `via` '
                        '(`par:<name>` or `script`), `kind` (`expression`, `bind`, `opParameter` for parameters that name '
@@ -2571,6 +2638,77 @@ def _build_readme(meta, network):
     return '\n'.join(L)
 
 
+# -- Relationship graph, summary mode, JSONL ------------------------------------
+
+def _build_graph():
+    """
+    Every wire and resolved reference between exported nodes, as one edge list.
+    Edges point the way data flows: from the node that provides to the node that uses it.
+    """
+    edges = set()
+    for path, node in _node_index.items():
+        for i in node.get('inputs', []):
+            edges.add(('wire', i['fromPath'], path, f"{i.get('fromIndex')}->{i.get('toIndex')}"))
+        for c in node.get('inputConnectorOps', []):
+            edges.add(('into-comp', path, c['op'], f"input {c['index']}"))
+        for c in node.get('outputConnectorOps', []):
+            edges.add(('out-of-comp', c['op'], path, f"output {c['index']}"))
+    for owner, refs in _refs.items():
+        if owner not in _node_index:
+            continue
+        for r in refs['resolved']:
+            if r['to'] == owner:
+                continue
+            detail = r['via']
+            if r.get('targetPar'):
+                detail += f" <- par {r['targetPar']}"
+            if r.get('channel'):
+                detail += f" <- channel {r['channel']}"
+            edges.add((r.get('kind') or 'reference', r['to'], owner, detail))
+    return {
+        'about': ('Every wire and resolved reference, one edge per row: [kind, from, to, detail], pointing the way data '
+                  'flows (from the node that provides to the node that uses it). Kinds: "wire" (detail: output '
+                  'connector->input connector); "into-comp" / "out-of-comp" (a COMP connector and the In / Out operator '
+                  'behind it); "expression", "bind", "opParameter", "export" and "reference" (detail: where the '
+                  'reference is written, `par:<name>` or `script`).'),
+        'columns': ['kind', 'from', 'to', 'detail'],
+        'edges': [list(e) for e in sorted(edges, key=lambda e: (e[2], e[0], e[1], e[3]))],
+    }
+
+
+# Left out of each node in OUTPUT_MODE 'summary' (the diagnostics were still made from them).
+_SUMMARY_DROP = {'pages', 'paramErrors', 'customPars', 'datContent', 'chopData', 'storage', 'extensions',
+                 'nodePos', 'referencedBy', 'references'}
+
+
+def _strip_summary(node):
+    """A copy of the tree with only structure and problems (OUTPUT_MODE 'summary')."""
+    if node is None:
+        return None
+    drop = set(_SUMMARY_DROP)
+    if not WRITE_GRAPH:   # without the graph, keep each node's references
+        drop -= {'references', 'referencedBy'}
+    out = {k: v for k, v in node.items() if k not in drop and k != 'children'}
+    refs = node.get('references') or {}
+    if 'references' in drop and refs.get('unresolved'):
+        out['references'] = {'unresolved': refs['unresolved']}   # broken references stay visible on the node
+    if node.get('children'):
+        out['children'] = [_strip_summary(c) for c in node['children']]
+    return out
+
+
+def _jsonl_lines(head, network):
+    """Line 1: meta (and graph); then one line per node, children replaced by their paths."""
+    lines = [json.dumps(dict(head, jsonl='line 1 is meta and graph; each other line is one node, '
+                                         'children listed by path in childPaths'), default=str, **_DUMP_KW)]
+    for n in _walk(network):
+        flat = {k: v for k, v in n.items() if k != 'children'}
+        if n.get('children'):
+            flat['childPaths'] = [c['path'] for c in n['children']]
+        lines.append(json.dumps(flat, default=str, **_DUMP_KW))
+    return lines
+
+
 # -- Main export ---------------------------------------------------------------
 
 try:
@@ -2592,6 +2730,20 @@ try:
     _t0            = time.time()
     _once          = set()
     _sidecar_files = []
+    _compare_light = False
+
+    if OUTPUT_MODE not in ('full', 'compact', 'summary'):
+        _log_export_issue(None, 'options', ValueError(f"OUTPUT_MODE {OUTPUT_MODE!r} is not 'full', 'compact' or 'summary'; used 'full'"))
+        OUTPUT_MODE = 'full'
+    if OUTPUT_FORMAT not in ('json', 'jsonl'):
+        _log_export_issue(None, 'options', ValueError(f"OUTPUT_FORMAT {OUTPUT_FORMAT!r} is not 'json' or 'jsonl'; used 'json'"))
+        OUTPUT_FORMAT = 'json'
+    if OUTPUT_MODE == 'compact':
+        _DUMP_KW = {'separators': (',', ':')}
+    elif OUTPUT_FORMAT == 'jsonl':
+        _DUMP_KW = {}
+    else:
+        _DUMP_KW = {'indent': 2}
 
     # Set up output paths
     _project_name  = os.path.splitext(project.name)[0]
@@ -2599,6 +2751,7 @@ try:
     # stripping the number every save would start a new export file and sidecar folder.
     _export_base   = re.sub(r'\.\d+$', '', _project_name) if STRIP_SAVE_NUMBER else _project_name
     _export_name   = f'{_export_base}_network_export'
+    _main_file     = f'{_export_name}.{OUTPUT_FORMAT}'
     _export_dir    = project.folder
     _sidecar_dir   = os.path.join(_export_dir, _export_name + '_files')
     os.makedirs(_fs(_sidecar_dir), exist_ok=True)
@@ -2642,6 +2795,7 @@ try:
     _enrich_unresolved()
     _attach_issue_context()
     _attach_annotations()
+    _graph = _build_graph() if WRITE_GRAPH else None
 
     # Diagnostics: worst first, then by path
     _order = {'error': 0, 'warning': 1, 'info': 2}
@@ -2690,7 +2844,15 @@ try:
                 f'Start with {_export_name}_files/{_readme_name} if present: it summarises the diagnostics and '
                 'outlines the network. Problems found in the project are in meta.diagnostics (severity, kind, path, message); '
                 'problems the exporter itself had are in meta.exportIssues.'
+                + (' This is a JSONL export: line 1 holds meta and graph, each other line one node (children by path in childPaths).'
+                   if OUTPUT_FORMAT == 'jsonl' else '')
+                + (" Made with OUTPUT_MODE 'summary': no parameters, DAT content, CHOP samples or custom parameters."
+                   if OUTPUT_MODE == 'summary' else '')
+                + (" Made with OUTPUT_MODE 'compact': constant parameters are bare values."
+                   if OUTPUT_MODE == 'compact' else '')
             ),
+            'outputMode':    OUTPUT_MODE,
+            'graphEdges':    len(_graph['edges']) if _graph else None,
             'readme':        f'{_export_name}_files/{_readme_name}' if WRITE_README else None,
             'diagnosticSummary': _summary,
             'changes': _changes,
@@ -2717,6 +2879,9 @@ try:
                 'checkScripts':       CHECK_SCRIPTS,
                 'mapReferences':      MAP_REFERENCES,
                 'stripSaveNumber':    STRIP_SAVE_NUMBER,
+                'outputMode':         OUTPUT_MODE,
+                'outputFormat':       OUTPUT_FORMAT,
+                'writeGraph':         WRITE_GRAPH,
             },
             'sidecarFolder': (_export_name + '_files') if _sidecar_files else None,
             'sidecarNote': (
@@ -2727,20 +2892,24 @@ try:
             ) if _sidecar_files else None,
             'sidecarFiles': _sidecar_files if _sidecar_files else None,
         },
-        'network': network,
     }
+    if _graph:
+        data['graph'] = _graph
+    _network_out = _strip_summary(network) if OUTPUT_MODE == 'summary' else network
+    data['network'] = _network_out
 
     # Strip None values from meta (and from the options block) for cleanliness
     data['meta']['options'] = {k: v for k, v in data['meta']['options'].items() if v is not None}
     data['meta'] = {k: v for k, v in data['meta'].items() if v is not None}
 
-    output_path = os.path.join(_export_dir, f'{_export_name}.json')
-    json_str    = json.dumps(data, indent=2, default=str)
+    output_path = os.path.join(_export_dir, _main_file)
+    json_str    = json.dumps(data, default=str, **_DUMP_KW)
 
-    # Large exports: move big COMP subtrees into part files so no file is too big to read at once
+    # Large exports: move big COMP subtrees into part files so no file is too big to read at once.
+    # A JSONL export needs no split: every node is already its own line.
     _parts, _part_files = {}, []
-    if SPLIT_JSON_OVER_KB and len(json_str) > SPLIT_JSON_OVER_KB * 1024:
-        _parts = _plan_split(network, SPLIT_PART_KB * 1024)
+    if OUTPUT_FORMAT == 'json' and SPLIT_JSON_OVER_KB and len(json_str) > SPLIT_JSON_OVER_KB * 1024:
+        _parts = _plan_split(_network_out, SPLIT_PART_KB * 1024)
         if _parts:
             data['meta']['split'] = {
                 'note': (f'The export was larger than {SPLIT_JSON_OVER_KB} KB, so COMP subtrees larger than '
@@ -2749,7 +2918,7 @@ try:
                          'Diagnostics, references and the index stay complete in this file.'),
                 'parts': sorted(set(_parts.values())),
             }
-    _index = _build_index(data['meta'], network, _parts, f'{_export_name}.json') if (WRITE_INDEX and network) else None
+    _index = _build_index(data['meta'], network, _parts, _main_file) if (WRITE_INDEX and network) else None
     if _index is not None:
         data['meta']['index'] = f'{_export_name}_files/01_index.json'
 
@@ -2758,13 +2927,26 @@ try:
             f.write(_build_readme(data['meta'], network))
 
     if _parts:
-        for fname, node in _apply_split(network, _parts):
+        for fname, node in _apply_split(_network_out, _parts):
             _part_files.append(fname)
             with open(_fs(os.path.join(_sidecar_dir, fname)), 'w', encoding='utf-8') as f:
-                json.dump({'partOf': f'{_export_name}.json', 'path': node['path'], 'node': node}, f, indent=2, default=str)
-    json_str = json.dumps(data, indent=2, default=str)
+                json.dump({'partOf': _main_file, 'path': node['path'], 'node': node}, f, default=str, **_DUMP_KW)
+    if OUTPUT_FORMAT == 'jsonl':
+        _head = {'meta': data['meta']}
+        if _graph:
+            _head['graph'] = _graph
+        json_str = '\n'.join(_jsonl_lines(_head, _network_out)) + '\n'
+    else:
+        json_str = json.dumps(data, default=str, **_DUMP_KW)
     with open(_fs(output_path), 'w', encoding='utf-8') as f:
         f.write(json_str)
+    # The other format's main file would now be stale next to this one: remove it (that exact name only).
+    _other = os.path.join(_export_dir, f"{_export_name}.{'json' if OUTPUT_FORMAT == 'jsonl' else 'jsonl'}")
+    if os.path.isfile(_fs(_other)):
+        try:
+            os.remove(_fs(_other))
+        except Exception as e:
+            _log_export_issue(None, f'removing {os.path.basename(_other)}', e)
     if _index is not None:
         with open(_fs(os.path.join(_sidecar_dir, '01_index.json')), 'w', encoding='utf-8') as f:
             json.dump(_index, f, indent=1, default=str)
@@ -2773,7 +2955,7 @@ try:
         _history_dir = os.path.join(_export_dir, _export_name + '_history')
         os.makedirs(_fs(_history_dir), exist_ok=True)
         _stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-        with open(_fs(os.path.join(_history_dir, f'{_export_name}_{_stamp}.json')), 'w', encoding='utf-8') as f:
+        with open(_fs(os.path.join(_history_dir, f'{_export_name}_{_stamp}.{OUTPUT_FORMAT}')), 'w', encoding='utf-8') as f:
             f.write(json_str)
 
     print(f"Exported network to: {output_path}")
@@ -2786,6 +2968,7 @@ try:
         for sf in _sidecar_files:
             print(f"  {sf['file']}  ({sf['type']}  @  {sf['operator']})")
     print(f"Script version: {SCRIPT_VERSION}   ({_node_count} nodes in {time.time() - _t0:.1f}s)")
+    print(f"Mode: {OUTPUT_MODE}, format: {OUTPUT_FORMAT}" + (f", graph: {len(_graph['edges'])} edges" if _graph else ''))
     print(f"Total JSON size: {len(json_str) / 1024:.1f} KB" + (f"  (split: {len(_part_files)} part file(s) in the sidecar folder)" if _part_files else ''))
     print(f"Diagnostics: {_summary['error']} errors, {_summary['warning']} warnings, "
           f"{_summary['info']} info  (see meta.diagnostics)")

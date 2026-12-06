@@ -31,6 +31,7 @@ To re-export on every save, paste `export_on_save.py` into an Execute DAT named 
   - Python syntax errors and never-assigned names in script DATs
   - missing files, bypassed nodes and slow cooks
   - nodes that have never cooked
+- **Relationship graph** — a top-level `graph` listing every wire and resolved reference as `[kind, from, to, detail]` rows, so the flow can be traced without walking the tree
 - **References** — what each node depends on (`op(...)`, `parent.Shortcut`, OP parameters, CHOP exports) and what depends on it
 - **Annotations** — comments and network boxes, and which nodes each one encloses
 - **Changes since the previous export** — nodes added, removed, renamed or changed, and problems that are new or fixed
@@ -49,19 +50,20 @@ The options are at the top of `export_network.py`, each with a comment. The main
 - **`EXCLUDE_PATHS` / `INCLUDE_ONLY`** — glob patterns that leave subtrees out, or limit full detail to some
 - **`INCLUDE_DEFAULTS`** — also export parameters at their default value
 - **`COMPARE_WITH_PREVIOUS`** — summarise changes since the last export
+- **`OUTPUT_MODE`** — `full` (default); `compact`, the same information in fewer tokens (no indentation, constant parameters as bare values); or `summary`, structure and problems only (no parameters, DAT content or CHOP samples)
+- **`OUTPUT_FORMAT`** — `json` (default), or `jsonl` with one node per line, which is easy to grep. Line 1 holds `meta` and `graph`.
+- **`WRITE_GRAPH`** — add the top-level relationship graph (default on)
 
 ## Generate Network Overview
-
-> **Note:** `generate_network_summary.py` reads the earlier export format. On the current script's output it finds no operators. It needs updating before it can read the new format.
 
 Turn your export into a markdown overview that Claude Code (or any LLM) can use as context:
 
 ```bash
-# Generate TD_NETWORK.md (default output)
-python generate_network_summary.py network_export.json
+# Generate TD_NETWORK.md (default output). For show.toe the export is show_network_export.json
+python generate_network_summary.py show_network_export.json
 
 # Also add a reference in CLAUDE.md so Claude Code picks it up
-python generate_network_summary.py network_export.json --update-claude-md
+python generate_network_summary.py show_network_export.json --update-claude-md
 ```
 
 This writes `TD_NETWORK.md` with the operator tree, signal flows, key parameters, and family reference. The `--update-claude-md` flag adds a one-liner to your `CLAUDE.md` pointing to it.
@@ -70,19 +72,19 @@ This writes `TD_NETWORK.md` with the operator tree, signal flows, key parameters
 
 ```bash
 # Print to stdout instead of a file
-python generate_network_summary.py network_export.json --stdout
+python generate_network_summary.py show_network_export.json --stdout
 
 # Custom output path
-python generate_network_summary.py network_export.json -o my_network.md
+python generate_network_summary.py show_network_export.json -o my_network.md
 
 # Control tree depth (default: 3 levels)
-python generate_network_summary.py network_export.json --tree-depth 4
+python generate_network_summary.py show_network_export.json --tree-depth 4
 
 # Limit parameter entries (default: 20)
-python generate_network_summary.py network_export.json --max-params 10
+python generate_network_summary.py show_network_export.json --max-params 10
 
 # Use a custom template
-python generate_network_summary.py network_export.json --template my_template.md
+python generate_network_summary.py show_network_export.json --template my_template.md
 ```
 
 ### Custom Templates
@@ -90,6 +92,7 @@ python generate_network_summary.py network_export.json --template my_template.md
 Create a markdown file with these placeholders:
 
 - `{overview}` -- operator counts, families, common types
+- `{diagnostics}` -- errors and warnings the export found (current format only)
 - `{tree}` -- indented operator tree
 - `{containers}` -- top-level container summary
 - `{signal_flows}` -- signal flow hub analysis
@@ -101,7 +104,7 @@ Create a markdown file with these placeholders:
 ```python
 from generate_network_summary import generate, update_claude_md
 
-md = generate('network_export.json', tree_depth=4, max_params=10)
+md = generate('show_network_export.json', tree_depth=4, max_params=10)
 with open('TD_NETWORK.md', 'w') as f:
     f.write(md)
 
