@@ -10,35 +10,49 @@ TouchDesigner's `.toe` files are binary — LLMs can't read them. TD4LLMs bridge
 
 ## Quick Start
 
-1. Copy `export_network.py` into your TouchDesigner project (e.g., as a Text DAT)
-2. Run it from a Text DAT or the Textport:
+1. Paste `export_network.py` into a Text DAT named `export_network`, inside the COMP you want to export.
+2. Run it: right-click the DAT and choose **Run Script**, or select it and press Cmd/Ctrl+R.
+3. Next to your `.toe` file you'll find `<project>_network_export.json` and a `<project>_network_export_files/` folder. Start with `00_README.md` in that folder.
+4. Point your LLM at those files, or paste the JSON into the conversation.
 
-```python
-exec(op('export_network').text)
-```
+The script only reads the network. It never changes parameters, DATs, storage or flags.
 
-3. Find `network_export.json` in your project folder
-4. Paste the JSON into your LLM conversation for context
+To re-export on every save, paste `export_on_save.py` into an Execute DAT named `export_on_save` beside the exporter, and turn on its project-save callback.
 
 ## What Gets Exported
 
-- **Operator tree** — full hierarchy with paths, names, types, and families
-- **Parameters** — all parameter pages serialized via TDJSON (TouchDesigner's built-in serializer)
-- **Connections** — input/output wiring between operators
-- **Recursion** — descends into COMPs up to a configurable depth (default: 6 levels)
+- **Operator tree** — paths, types, families, wiring (including which In/Out op sits behind each COMP connector), flags and node positions, recursing into COMPs (`MAX_DEPTH`, default 10)
+- **Parameters** — non-default values, expressions, binds and exports, and custom parameters with their pages
+- **DATs and CHOPs** — DAT text and tables, and CHOP channel samples. Large ones go to sidecar files rather than being truncated.
+- **Diagnostics** — one list sorted by severity:
+  - TouchDesigner's errors and warnings, with the wired nodes downstream of each, across COMP boundaries
+  - parameter expressions that fail
+  - references to operators or parameters that don't exist
+  - Python syntax errors and never-assigned names in script DATs
+  - missing files, bypassed nodes and slow cooks
+  - nodes that have never cooked
+- **References** — what each node depends on (`op(...)`, `parent.Shortcut`, OP parameters, CHOP exports) and what depends on it
+- **Annotations** — comments and network boxes, and which nodes each one encloses
+- **Changes since the previous export** — nodes added, removed, renamed or changed, and problems that are new or fixed
+- **For large projects** — `01_index.json` maps each COMP. A JSON over 1 MB is split into per-COMP part files.
 
 ## Example
 
-See [`example_export.json`](example_export.json) for a real-world export from a Gaussian splatting project.
+[`example_export.json`](example_export.json) is from the earlier version of the script, so its format is older than the current output.
 
 ## Configuration
 
-In `export_network.py`, you can adjust:
+The options are at the top of `export_network.py`, each with a comment. The main ones:
 
-- **`max_depth`** — how deep to recurse into nested COMPs (default: 6)
-- **Root operator** — change `op('/')` to export a subtree instead of the whole project
+- **`START_PATH`** — the root to export: `".."` is the COMP holding the script (default), `"/"` is the whole project
+- **`MAX_DEPTH`** — how many COMP levels to recurse into (default 10)
+- **`EXCLUDE_PATHS` / `INCLUDE_ONLY`** — glob patterns that leave subtrees out, or limit full detail to some
+- **`INCLUDE_DEFAULTS`** — also export parameters at their default value
+- **`COMPARE_WITH_PREVIOUS`** — summarise changes since the last export
 
 ## Generate Network Overview
+
+> **Note:** `generate_network_summary.py` reads the earlier export format. On the current script's output it finds no operators. It needs updating before it can read the new format.
 
 Turn your export into a markdown overview that Claude Code (or any LLM) can use as context:
 
@@ -97,7 +111,7 @@ update_claude_md()
 
 ## Requirements
 
-- TouchDesigner (tested on 2023.x+) for `export_network.py`
+- TouchDesigner 099 for `export_network.py` (tested on 2025.33230 and 2025.33500, macOS)
 - Python 3.6+ for `generate_network_summary.py` (no external dependencies)
 
 ## License
