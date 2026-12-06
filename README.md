@@ -39,7 +39,7 @@ To re-export on every save, paste `export_on_save.py` into an Execute DAT named 
 
 ## Example
 
-[`example_export.json`](example_export.json) is from the earlier version of the script, so its format is older than the current output.
+[`example_network_export.json`](example_network_export.json) and its [`example_network_export_files/`](example_network_export_files/) folder are an export of TouchDesigner's default new project, saved as `example.toe`, with the default options. Start with [`00_README.md`](example_network_export_files/00_README.md), as an LLM would. `projectFolder` has been replaced with a placeholder.
 
 ## Configuration
 

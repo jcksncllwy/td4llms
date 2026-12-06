@@ -1,0 +1,869 @@
+{
+  "meta": {
+    "exportedAt": "2026-12-06T05:21:09.845540",
+    "scriptVersion": "2026-12-06.31",
+    "tdVersion": "099",
+    "tdBuild": "2025.33500",
+    "projectName": "example",
+    "projectFolder": "/path/to/project",
+    "tdProcess": 44325,
+    "rootPath": "/project1",
+    "stats": {
+      "nodesVisited": 12,
+      "seconds": 0.0
+    },
+    "howToRead": "Start with example_network_export_files/00_README.md if present: it summarises the diagnostics and outlines the network. Problems found in the project are in meta.diagnostics (severity, kind, path, message); problems the exporter itself had are in meta.exportIssues.",
+    "outputMode": "full",
+    "graphEdges": 18,
+    "readme": "example_network_export_files/00_README.md",
+    "diagnosticSummary": {
+      "error": 0,
+      "warning": 0,
+      "info": 2
+    },
+    "changes": {
+      "note": "no previous export"
+    },
+    "neverCooked": [],
+    "diagnostics": [
+      {
+        "severity": "info",
+        "kind": "slow-cook",
+        "path": "/project1/displace1",
+        "message": "last cook took 20.06 ms (cpu 20.060291290283203, gpu 0.0)"
+      },
+      {
+        "severity": "info",
+        "kind": "slow-cook",
+        "path": "/project1/moviefilein1",
+        "message": "last cook took 48.80 ms (cpu 48.796207427978516, gpu 0.0)"
+      }
+    ],
+    "performance": {
+      "note": "Last measured cook per node as reported by TouchDesigner (milliseconds). A snapshot; varies between exports.",
+      "slowestNodes": [
+        {
+          "path": "/project1/moviefilein1",
+          "cpuCookTime": 48.796207427978516,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
+        },
+        {
+          "path": "/project1/displace1",
+          "cpuCookTime": 20.060291290283203,
+          "gpuCookTime": 0.0,
+          "totalCooks": 4658
+        },
+        {
+          "path": "/project1/geo1/phong1",
+          "cpuCookTime": 0.1963750123977661,
+          "gpuCookTime": 0.0,
+          "totalCooks": 4657
+        },
+        {
+          "path": "/project1/chopto1",
+          "cpuCookTime": 0.15824997425079346,
+          "gpuCookTime": 0.0,
+          "totalCooks": 4658
+        },
+        {
+          "path": "/project1/geo1/box1",
+          "cpuCookTime": 0.13658300042152405,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
+        },
+        {
+          "path": "/project1/noise1",
+          "cpuCookTime": 0.09045800566673279,
+          "gpuCookTime": 0.0,
+          "totalCooks": 4658
+        },
+        {
+          "path": "/project1",
+          "cpuCookTime": 0.07354199886322021,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
+        },
+        {
+          "path": "/project1/geo1",
+          "cpuCookTime": 0.0552079975605011,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
+        },
+        {
+          "path": "/project1/geo1/texture1",
+          "cpuCookTime": 0.04037502408027649,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
+        },
+        {
+          "path": "/project1/geo1/in1",
+          "cpuCookTime": 0.011833012104034424,
+          "gpuCookTime": 0.0,
+          "totalCooks": 4658
+        }
+      ]
+    },
+    "options": {
+      "startPath": "..",
+      "maxDepth": 10,
+      "includeDefaults": false,
+      "includeChopSamples": true,
+      "includeDatTables": true,
+      "maxDatChars": 4000,
+      "maxChopSamples": 64,
+      "evaluatePars": true,
+      "skipCloneChildren": true,
+      "checkScripts": true,
+      "mapReferences": true,
+      "stripSaveNumber": true,
+      "outputMode": "full",
+      "outputFormat": "json",
+      "writeGraph": true
+    },
+    "sidecarFolder": "example_network_export_files",
+    "sidecarNote": "Some large DAT or CHOP payloads were written as separate files in the sidecar folder rather than inlined here. Each affected node has a \"sidecarFile\" key naming the file and a \"sidecarNote\" key explaining its contents. The full manifest is in \"sidecarFiles\" below.",
+    "sidecarFiles": [
+      {
+        "file": "project1__noise1__chop.json",
+        "operator": "/project1/noise1",
+        "type": "chop_samples"
+      }
+    ],
+    "index": "example_network_export_files/01_index.json"
+  },
+  "graph": {
+    "about": "Every wire and resolved reference, one edge per row: [kind, from, to, detail], pointing the way data flows (from the node that provides to the node that uses it). Kinds: \"wire\" (detail: output connector->input connector); \"into-comp\" / \"out-of-comp\" (a COMP connector and the In / Out operator behind it); \"expression\", \"bind\", \"opParameter\", \"export\" and \"reference\" (detail: where the reference is written, `par:<name>` or `script`).",
+    "columns": [
+      "kind",
+      "from",
+      "to",
+      "detail"
+    ],
+    "edges": [
+      [
+        "opParameter",
+        "/project1/out1",
+        "/project1",
+        "par:opviewer"
+      ],
+      [
+        "opParameter",
+        "/project1/out1",
+        "/project1",
+        "par:top"
+      ],
+      [
+        "opParameter",
+        "/sys/drag",
+        "/project1",
+        "par:dragscript"
+      ],
+      [
+        "opParameter",
+        "/sys/drop",
+        "/project1",
+        "par:dropscript"
+      ],
+      [
+        "out-of-comp",
+        "/project1/out1",
+        "/project1",
+        "output 0"
+      ],
+      [
+        "opParameter",
+        "/project1/noise1",
+        "/project1/chopto1",
+        "par:chop"
+      ],
+      [
+        "wire",
+        "/project1/chopto1",
+        "/project1/displace1",
+        "0->1"
+      ],
+      [
+        "wire",
+        "/project1/moviefilein1",
+        "/project1/displace1",
+        "0->0"
+      ],
+      [
+        "opParameter",
+        "/project1/geo1/out1",
+        "/project1/geo1",
+        "par:opviewer"
+      ],
+      [
+        "opParameter",
+        "/project1/geo1/phong1",
+        "/project1/geo1",
+        "par:material"
+      ],
+      [
+        "out-of-comp",
+        "/project1/geo1/out1",
+        "/project1/geo1",
+        "output 0"
+      ],
+      [
+        "wire",
+        "/project1/displace1",
+        "/project1/geo1",
+        "0->0"
+      ],
+      [
+        "into-comp",
+        "/project1/geo1",
+        "/project1/geo1/in1",
+        "input 0"
+      ],
+      [
+        "wire",
+        "/project1/geo1/in1",
+        "/project1/geo1/out1",
+        "0->0"
+      ],
+      [
+        "opParameter",
+        "/project1/geo1/in1",
+        "/project1/geo1/phong1",
+        "par:colormap"
+      ],
+      [
+        "wire",
+        "/project1/geo1/box1",
+        "/project1/geo1/texture1",
+        "0->0"
+      ],
+      [
+        "opParameter",
+        "/project1",
+        "/project1/noise1",
+        "par:autoexportroot"
+      ],
+      [
+        "wire",
+        "/project1/geo1",
+        "/project1/out1",
+        "0->0"
+      ]
+    ]
+  },
+  "network": {
+    "path": "/project1",
+    "name": "project1",
+    "type": "container",
+    "family": "COMP",
+    "opId": 9412,
+    "nodePos": [
+      200,
+      100
+    ],
+    "pages": {
+      "Layout": {
+        "w": {
+          "mode": "ParMode.CONSTANT",
+          "val": 1280
+        },
+        "h": {
+          "mode": "ParMode.CONSTANT",
+          "val": 720
+        }
+      },
+      "Look": {
+        "top": {
+          "mode": "ParMode.CONSTANT",
+          "val": "./out1"
+        },
+        "borderover": {
+          "mode": "ParMode.CONSTANT",
+          "val": false
+        }
+      },
+      "Common": {
+        "parentshortcut": {
+          "mode": "ParMode.CONSTANT",
+          "val": "Project"
+        }
+      }
+    },
+    "outputConnectorOps": [
+      {
+        "index": 0,
+        "op": "/project1/out1"
+      }
+    ],
+    "children": [
+      {
+        "path": "/project1/chopto1",
+        "name": "chopto1",
+        "type": "chopto",
+        "family": "TOP",
+        "opId": 9421,
+        "nodePos": [
+          50,
+          150
+        ],
+        "output": {
+          "width": 120,
+          "height": 1,
+          "pixelFormat": "32-bit float (RGBA)",
+          "gpuMemory": 2048
+        },
+        "pages": {
+          "CHOP to TOP": {
+            "chop": {
+              "mode": "ParMode.CONSTANT",
+              "val": "noise1"
+            },
+            "dataformat": {
+              "mode": "ParMode.CONSTANT",
+              "val": "legacy"
+            }
+          }
+        },
+        "outputs": [
+          {
+            "fromIndex": 0,
+            "toPath": "/project1/displace1",
+            "toIndex": 1
+          }
+        ],
+        "references": {
+          "resolved": [
+            {
+              "to": "/project1/noise1",
+              "via": "par:chop",
+              "kind": "opParameter"
+            }
+          ]
+        }
+      },
+      {
+        "path": "/project1/displace1",
+        "name": "displace1",
+        "type": "displace",
+        "family": "TOP",
+        "opId": 9422,
+        "nodePos": [
+          260,
+          200
+        ],
+        "output": {
+          "width": 1280,
+          "height": 720,
+          "pixelFormat": "8-bit fixed (RGBA)",
+          "gpuMemory": 5319552
+        },
+        "pages": {
+          "Displace": {
+            "horzsource": {
+              "mode": "ParMode.CONSTANT",
+              "val": "none"
+            },
+            "vertsource": {
+              "mode": "ParMode.CONSTANT",
+              "val": "red"
+            },
+            "displaceweightx": {
+              "mode": "ParMode.CONSTANT",
+              "val": 0.0
+            },
+            "displaceweighty": {
+              "mode": "ParMode.CONSTANT",
+              "val": 0.1
+            },
+            "displaceweightz": {
+              "mode": "ParMode.CONSTANT",
+              "val": 1.0
+            },
+            "extend": {
+              "mode": "ParMode.CONSTANT",
+              "val": "mirror"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "toIndex": 0,
+            "fromPath": "/project1/moviefilein1",
+            "fromIndex": 0
+          },
+          {
+            "toIndex": 1,
+            "fromPath": "/project1/chopto1",
+            "fromIndex": 0
+          }
+        ],
+        "outputs": [
+          {
+            "fromIndex": 0,
+            "toPath": "/project1/geo1",
+            "toIndex": 0
+          }
+        ]
+      },
+      {
+        "path": "/project1/geo1",
+        "name": "geo1",
+        "type": "geo",
+        "family": "COMP",
+        "opId": 9413,
+        "nodePos": [
+          450,
+          170
+        ],
+        "pages": {
+          "Render": {
+            "material": {
+              "mode": "ParMode.CONSTANT",
+              "val": "./phong1"
+            }
+          }
+        },
+        "inputs": [
+          {
+            "toIndex": 0,
+            "fromPath": "/project1/displace1",
+            "fromIndex": 0
+          }
+        ],
+        "outputs": [
+          {
+            "fromIndex": 0,
+            "toPath": "/project1/out1",
+            "toIndex": 0
+          }
+        ],
+        "inputConnectorOps": [
+          {
+            "index": 0,
+            "op": "/project1/geo1/in1"
+          }
+        ],
+        "outputConnectorOps": [
+          {
+            "index": 0,
+            "op": "/project1/geo1/out1"
+          }
+        ],
+        "children": [
+          {
+            "path": "/project1/geo1/box1",
+            "name": "box1",
+            "type": "box",
+            "family": "SOP",
+            "opId": 9415,
+            "flags": {
+              "renderOff": true,
+              "displayOff": true
+            },
+            "nodePos": [
+              0,
+              125
+            ],
+            "output": {
+              "numPoints": 24,
+              "numPrims": 6,
+              "numVerts": 24
+            },
+            "pages": {
+              "Box": {
+                "texture": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": "off"
+                }
+              }
+            },
+            "outputs": [
+              {
+                "fromIndex": 0,
+                "toPath": "/project1/geo1/texture1",
+                "toIndex": 0
+              }
+            ]
+          },
+          {
+            "path": "/project1/geo1/in1",
+            "name": "in1",
+            "type": "in",
+            "family": "TOP",
+            "opId": 9414,
+            "nodePos": [
+              0,
+              0
+            ],
+            "output": {
+              "width": 1280,
+              "height": 720,
+              "pixelFormat": "8-bit fixed (RGBA)",
+              "gpuMemory": 0
+            },
+            "outputs": [
+              {
+                "fromIndex": 0,
+                "toPath": "/project1/geo1/out1",
+                "toIndex": 0
+              }
+            ],
+            "referencedBy": [
+              {
+                "from": "/project1/geo1/phong1",
+                "via": "par:colormap",
+                "kind": "opParameter"
+              }
+            ]
+          },
+          {
+            "path": "/project1/geo1/out1",
+            "name": "out1",
+            "type": "out",
+            "family": "TOP",
+            "opId": 9416,
+            "nodePos": [
+              195,
+              0
+            ],
+            "output": {
+              "width": 1280,
+              "height": 720,
+              "pixelFormat": "8-bit fixed (RGBA)",
+              "gpuMemory": 0
+            },
+            "inputs": [
+              {
+                "toIndex": 0,
+                "fromPath": "/project1/geo1/in1",
+                "fromIndex": 0
+              }
+            ],
+            "outputs": [
+              {
+                "fromIndex": 0,
+                "toPath": "/project1/out1",
+                "toIndex": 0
+              }
+            ],
+            "referencedBy": [
+              {
+                "from": "/project1/geo1",
+                "via": "par:opviewer",
+                "kind": "opParameter"
+              }
+            ]
+          },
+          {
+            "path": "/project1/geo1/phong1",
+            "name": "phong1",
+            "type": "phong",
+            "family": "MAT",
+            "opId": 9417,
+            "nodePos": [
+              0,
+              -125
+            ],
+            "pages": {
+              "RGB": {
+                "diffr": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": 0.952
+                },
+                "diffg": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": 0.952
+                },
+                "diffb": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": 0.952
+                },
+                "colormap": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": "in1"
+                }
+              },
+              "Common": {
+                "blending": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": true
+                }
+              }
+            },
+            "references": {
+              "resolved": [
+                {
+                  "to": "/project1/geo1/in1",
+                  "via": "par:colormap",
+                  "kind": "opParameter"
+                }
+              ]
+            },
+            "referencedBy": [
+              {
+                "from": "/project1/geo1",
+                "via": "par:material",
+                "kind": "opParameter"
+              }
+            ]
+          },
+          {
+            "path": "/project1/geo1/texture1",
+            "name": "texture1",
+            "type": "texture",
+            "family": "SOP",
+            "opId": 9418,
+            "nodePos": [
+              200,
+              125
+            ],
+            "output": {
+              "numPoints": 24,
+              "numPrims": 6,
+              "numVerts": 24
+            },
+            "pages": {
+              "Texture": {
+                "type": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": "face"
+                },
+                "offsetu": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": 0.5
+                },
+                "offsetv": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": 0.5
+                },
+                "offsetw": {
+                  "mode": "ParMode.CONSTANT",
+                  "val": 0.5
+                }
+              }
+            },
+            "inputs": [
+              {
+                "toIndex": 0,
+                "fromPath": "/project1/geo1/box1",
+                "fromIndex": 0
+              }
+            ]
+          }
+        ],
+        "references": {
+          "resolved": [
+            {
+              "to": "/project1/geo1/phong1",
+              "via": "par:material",
+              "kind": "opParameter"
+            },
+            {
+              "to": "/project1/geo1/out1",
+              "via": "par:opviewer",
+              "kind": "opParameter"
+            }
+          ]
+        }
+      },
+      {
+        "path": "/project1/moviefilein1",
+        "name": "moviefilein1",
+        "type": "moviefilein",
+        "family": "TOP",
+        "opId": 9423,
+        "nodePos": [
+          50,
+          240
+        ],
+        "output": {
+          "width": 1280,
+          "height": 720,
+          "pixelFormat": "8-bit fixed (RGBA)",
+          "gpuMemory": 3932160
+        },
+        "pages": {
+          "Play": {
+            "file": {
+              "mode": "ParMode.EXPRESSION",
+              "expr": "app.samplesFolder+'/Map/Jellybeans.1.jpg'",
+              "evaluated": "/Applications/TouchDesigner.app/Contents/Resources/tfs/Samples/Map/Jellybeans.1.jpg"
+            },
+            "index": {
+              "mode": "ParMode.CONSTANT",
+              "val": 396.0
+            }
+          },
+          "Tune": {
+            "hwdecode": {
+              "mode": "ParMode.CONSTANT",
+              "val": false
+            }
+          }
+        },
+        "outputs": [
+          {
+            "fromIndex": 0,
+            "toPath": "/project1/displace1",
+            "toIndex": 0
+          }
+        ]
+      },
+      {
+        "path": "/project1/noise1",
+        "name": "noise1",
+        "type": "noise",
+        "family": "CHOP",
+        "opId": 9420,
+        "nodePos": [
+          50,
+          30
+        ],
+        "output": {
+          "numChans": 1,
+          "numSamples": 120,
+          "rate": 60.0
+        },
+        "pages": {
+          "Noise": {
+            "type": {
+              "mode": "ParMode.CONSTANT",
+              "val": "hermite"
+            },
+            "rough": {
+              "mode": "ParMode.CONSTANT",
+              "val": 0.25
+            }
+          },
+          "Transform": {
+            "tx": {
+              "mode": "ParMode.EXPRESSION",
+              "expr": "absTime.frame*.6",
+              "evaluated": 2834.4
+            },
+            "ty": {
+              "mode": "ParMode.CONSTANT",
+              "val": 0.0
+            },
+            "tz": {
+              "mode": "ParMode.CONSTANT",
+              "val": 0.0
+            }
+          },
+          "Constraints": {
+            "constraint": {
+              "mode": "ParMode.CONSTANT",
+              "val": "offset"
+            },
+            "constrmean": {
+              "mode": "ParMode.CONSTANT",
+              "val": 0.5
+            }
+          },
+          "Channel": {
+            "end": {
+              "mode": "ParMode.CONSTANT",
+              "val": 2.0
+            }
+          },
+          "Common": {
+            "autoexportroot": {
+              "mode": "ParMode.EXPRESSION",
+              "expr": "me.parent()",
+              "evaluated": "/project1"
+            }
+          }
+        },
+        "chopData": {
+          "sidecarFile": "project1__noise1__chop.json",
+          "sidecarNote": "CHOP channel(s) ['chan1'] (each >64 samples) exceeds the inline size threshold and has been written to the sidecar file \"project1__noise1__chop.json\" inside the export subfolder. Open that file to read the full content.",
+          "numSamples": 120,
+          "rate": 60.0
+        },
+        "references": {
+          "resolved": [
+            {
+              "to": "/project1",
+              "via": "par:autoexportroot",
+              "kind": "opParameter"
+            }
+          ]
+        },
+        "referencedBy": [
+          {
+            "from": "/project1/chopto1",
+            "via": "par:chop",
+            "kind": "opParameter"
+          }
+        ]
+      },
+      {
+        "path": "/project1/out1",
+        "name": "out1",
+        "type": "out",
+        "family": "TOP",
+        "opId": 9419,
+        "nodePos": [
+          680,
+          200
+        ],
+        "output": {
+          "width": 1280,
+          "height": 720,
+          "pixelFormat": "8-bit fixed (RGBA)",
+          "gpuMemory": 0
+        },
+        "inputs": [
+          {
+            "toIndex": 0,
+            "fromPath": "/project1/geo1",
+            "fromIndex": 0
+          }
+        ],
+        "referencedBy": [
+          {
+            "from": "/project1",
+            "via": "par:top",
+            "kind": "opParameter"
+          },
+          {
+            "from": "/project1",
+            "via": "par:opviewer",
+            "kind": "opParameter"
+          }
+        ]
+      }
+    ],
+    "references": {
+      "resolved": [
+        {
+          "to": "/project1/out1",
+          "via": "par:top",
+          "kind": "opParameter"
+        },
+        {
+          "to": "/sys/drag",
+          "via": "par:dragscript",
+          "kind": "opParameter"
+        },
+        {
+          "to": "/sys/drop",
+          "via": "par:dropscript",
+          "kind": "opParameter"
+        },
+        {
+          "to": "/project1/out1",
+          "via": "par:opviewer",
+          "kind": "opParameter"
+        }
+      ]
+    },
+    "referencedBy": [
+      {
+        "from": "/project1/noise1",
+        "via": "par:autoexportroot",
+        "kind": "opParameter"
+      }
+    ]
+  }
+}

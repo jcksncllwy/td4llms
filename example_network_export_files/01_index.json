@@ -1,0 +1,32 @@
+{
+ "about": "Map of this export, one entry per COMP. \"nodes\" counts every exported node below it; errors/warnings/info count meta.diagnostics at or below it. \"file\" is where the COMP's node is; a COMP with \"detailFile\" was moved to that file and the main tree keeps only a stub. Use it to decide what to open; the JSON has the detail.",
+ "exportedAt": "2026-12-06T05:21:09.845540",
+ "scriptVersion": "2026-12-06.31",
+ "root": "/project1",
+ "mainFile": "example_network_export.json",
+ "parts": [],
+ "diagnosticSummary": {
+  "error": 0,
+  "warning": 0,
+  "info": 2
+ },
+ "comps": [
+  {
+   "path": "/project1",
+   "type": "container",
+   "depth": 0,
+   "children": 6,
+   "nodes": 11,
+   "info": 2,
+   "file": "example_network_export.json"
+  },
+  {
+   "path": "/project1/geo1",
+   "type": "geo",
+   "depth": 1,
+   "children": 5,
+   "nodes": 5,
+   "file": "example_network_export.json"
+  }
+ ]
+}
