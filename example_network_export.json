@@ -1,12 +1,12 @@
 {
   "meta": {
-    "exportedAt": "2026-12-06T05:21:09.845540",
-    "scriptVersion": "2026-12-06.31",
+    "exportedAt": "2026-12-08T16:32:12.791040",
+    "scriptVersion": "2026-12-08.32",
     "tdVersion": "099",
-    "tdBuild": "2025.33500",
+    "tdBuild": "2025.33550",
     "projectName": "example",
     "projectFolder": "/path/to/project",
-    "tdProcess": 44325,
+    "tdProcess": 58280,
     "rootPath": "/project1",
     "stats": {
       "nodesVisited": 12,
@@ -15,6 +15,7 @@
     "howToRead": "Start with example_network_export_files/00_README.md if present: it summarises the diagnostics and outlines the network. Problems found in the project are in meta.diagnostics (severity, kind, path, message); problems the exporter itself had are in meta.exportIssues.",
     "outputMode": "full",
     "graphEdges": 18,
+    "connectionsFile": "example_network_export_files/02_connections.tsv",
     "readme": "example_network_export_files/00_README.md",
     "diagnosticSummary": {
       "error": 0,
@@ -30,13 +31,13 @@
         "severity": "info",
         "kind": "slow-cook",
         "path": "/project1/displace1",
-        "message": "last cook took 20.06 ms (cpu 20.060291290283203, gpu 0.0)"
+        "message": "last cook took 15.65 ms (cpu 15.654999732971191, gpu 0.0)"
       },
       {
         "severity": "info",
         "kind": "slow-cook",
         "path": "/project1/moviefilein1",
-        "message": "last cook took 48.80 ms (cpu 48.796207427978516, gpu 0.0)"
+        "message": "last cook took 37.97 ms (cpu 37.972373962402344, gpu 0.0)"
       }
     ],
     "performance": {
@@ -44,63 +45,63 @@
       "slowestNodes": [
         {
           "path": "/project1/moviefilein1",
-          "cpuCookTime": 48.796207427978516,
+          "cpuCookTime": 37.972373962402344,
           "gpuCookTime": 0.0,
           "totalCooks": 1
         },
         {
           "path": "/project1/displace1",
-          "cpuCookTime": 20.060291290283203,
+          "cpuCookTime": 15.654999732971191,
           "gpuCookTime": 0.0,
-          "totalCooks": 4658
-        },
-        {
-          "path": "/project1/geo1/phong1",
-          "cpuCookTime": 0.1963750123977661,
-          "gpuCookTime": 0.0,
-          "totalCooks": 4657
+          "totalCooks": 729
         },
         {
           "path": "/project1/chopto1",
-          "cpuCookTime": 0.15824997425079346,
+          "cpuCookTime": 0.15666604042053223,
           "gpuCookTime": 0.0,
-          "totalCooks": 4658
+          "totalCooks": 729
+        },
+        {
+          "path": "/project1/geo1/phong1",
+          "cpuCookTime": 0.14512503147125244,
+          "gpuCookTime": 0.0,
+          "totalCooks": 728
         },
         {
           "path": "/project1/geo1/box1",
-          "cpuCookTime": 0.13658300042152405,
+          "cpuCookTime": 0.09354197978973389,
           "gpuCookTime": 0.0,
           "totalCooks": 1
         },
         {
           "path": "/project1/noise1",
-          "cpuCookTime": 0.09045800566673279,
+          "cpuCookTime": 0.0825839638710022,
           "gpuCookTime": 0.0,
-          "totalCooks": 4658
+          "totalCooks": 729
         },
         {
           "path": "/project1",
-          "cpuCookTime": 0.07354199886322021,
-          "gpuCookTime": 0.0,
-          "totalCooks": 1
-        },
-        {
-          "path": "/project1/geo1",
-          "cpuCookTime": 0.0552079975605011,
-          "gpuCookTime": 0.0,
-          "totalCooks": 1
-        },
-        {
-          "path": "/project1/geo1/texture1",
-          "cpuCookTime": 0.04037502408027649,
+          "cpuCookTime": 0.06225001811981201,
           "gpuCookTime": 0.0,
           "totalCooks": 1
         },
         {
           "path": "/project1/geo1/in1",
-          "cpuCookTime": 0.011833012104034424,
+          "cpuCookTime": 0.046875,
           "gpuCookTime": 0.0,
-          "totalCooks": 4658
+          "totalCooks": 729
+        },
+        {
+          "path": "/project1/geo1/texture1",
+          "cpuCookTime": 0.03641700744628906,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
+        },
+        {
+          "path": "/project1/geo1",
+          "cpuCookTime": 0.03533405065536499,
+          "gpuCookTime": 0.0,
+          "totalCooks": 1
         }
       ]
     },
@@ -119,7 +120,13 @@
       "stripSaveNumber": true,
       "outputMode": "full",
       "outputFormat": "json",
-      "writeGraph": true
+      "writeGraph": true,
+      "writeConnectionsTsv": true,
+      "skipSystemComps": [
+        "/sys",
+        "/ui",
+        "/local"
+      ]
     },
     "sidecarFolder": "example_network_export_files",
     "sidecarNote": "Some large DAT or CHOP payloads were written as separate files in the sidecar folder rather than inlined here. Each affected node has a \"sidecarFile\" key naming the file and a \"sidecarNote\" key explaining its contents. The full manifest is in \"sidecarFiles\" below.",
@@ -739,7 +746,7 @@
             "tx": {
               "mode": "ParMode.EXPRESSION",
               "expr": "absTime.frame*.6",
-              "evaluated": 2834.4
+              "evaluated": 461.4
             },
             "ty": {
               "mode": "ParMode.CONSTANT",

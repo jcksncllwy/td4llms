@@ -1,0 +1,19 @@
+kind	from	to	detail
+opParameter	/project1/out1	/project1	par:opviewer
+opParameter	/project1/out1	/project1	par:top
+opParameter	/sys/drag	/project1	par:dragscript
+opParameter	/sys/drop	/project1	par:dropscript
+out-of-comp	/project1/out1	/project1	output 0
+opParameter	/project1/noise1	/project1/chopto1	par:chop
+wire	/project1/chopto1	/project1/displace1	0->1
+wire	/project1/moviefilein1	/project1/displace1	0->0
+opParameter	/project1/geo1/out1	/project1/geo1	par:opviewer
+opParameter	/project1/geo1/phong1	/project1/geo1	par:material
+out-of-comp	/project1/geo1/out1	/project1/geo1	output 0
+wire	/project1/displace1	/project1/geo1	0->0
+into-comp	/project1/geo1	/project1/geo1/in1	input 0
+wire	/project1/geo1/in1	/project1/geo1/out1	0->0
+opParameter	/project1/geo1/in1	/project1/geo1/phong1	par:colormap
+wire	/project1/geo1/box1	/project1/geo1/texture1	0->0
+opParameter	/project1	/project1/noise1	par:autoexportroot
+wire	/project1/geo1	/project1/out1	0->0

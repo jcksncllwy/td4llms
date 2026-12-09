@@ -1,6 +1,6 @@
 # TouchDesigner network export: example
 
-Exported 2026-12-06T05:21:09.845540 from TouchDesigner 099 (build 2025.33500) by export_network.py 2026-12-06.31. Root operator: `/project1`.
+Exported 2026-12-08T16:32:12.791040 from TouchDesigner 099 (build 2025.33550) by export_network.py 2026-12-08.32. Root operator: `/project1`.
 
 This export is a read-only snapshot. Nothing in the project was modified to produce it.
 
@@ -8,7 +8,8 @@ This export is a read-only snapshot. Nothing in the project was modified to prod
 
 - `example_network_export.json`: the whole network (`network`) and all diagnostics (`meta.diagnostics`); `graph` lists every wire and reference as one edge list.
 - This file: orientation, a summary of the diagnostics, and an outline of the network.
-- `01_index.json` (this folder): one entry per COMP with its node count, the problems at or below it, notes, custom parameters and the file that holds it. For a large project, read it first and open only what you need.
+- `01_index.json` (this folder): one entry per COMP with its node count, the problems at or below it, notes, custom parameters, its families and the file that holds it, plus a census of the whole export by type and the connections that cross between top-level COMPs (`crossComp`). For a large project, read it first and open only what you need.
+- `02_connections.tsv` (this folder): the `graph` as one edge per line (kind, from, to, detail). Grep it for an operator path to see everything wired to or referencing it.
 - Other files in this folder: full text of large DATs and full channel data of long CHOPs. Each is named in the JSON by a `sidecarFile` key on the node it belongs to, and listed at the end of this file.
 
 ## Suggested reading order

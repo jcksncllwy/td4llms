@@ -1,7 +1,7 @@
 {
- "about": "Map of this export, one entry per COMP. \"nodes\" counts every exported node below it; errors/warnings/info count meta.diagnostics at or below it. \"file\" is where the COMP's node is; a COMP with \"detailFile\" was moved to that file and the main tree keeps only a stub. Use it to decide what to open; the JSON has the detail.",
- "exportedAt": "2026-12-06T05:21:09.845540",
- "scriptVersion": "2026-12-06.31",
+ "about": "Map of this export, one entry per COMP. \"nodes\" counts every exported node below it; errors/warnings/info count meta.diagnostics at or below it. \"file\" is where the COMP's node is; a COMP with \"detailFile\" was moved to that file and the main tree keeps only a stub. Use it to decide what to open; the JSON has the detail. \"families\" counts the exported nodes below each COMP by family; \"typeCensus\" counts the whole export by type/family; \"totals\" also counts the operators inside the skipped TouchDesigner system COMPs.",
+ "exportedAt": "2026-12-08T16:32:12.791040",
+ "scriptVersion": "2026-12-08.32",
  "root": "/project1",
  "mainFile": "example_network_export.json",
  "parts": [],
@@ -9,6 +9,22 @@
   "error": 0,
   "warning": 0,
   "info": 2
+ },
+ "totals": {
+  "exportedNodes": 12
+ },
+ "typeCensus": {
+  "out/TOP": 2,
+  "box/SOP": 1,
+  "chopto/TOP": 1,
+  "container/COMP": 1,
+  "displace/TOP": 1,
+  "geo/COMP": 1,
+  "in/TOP": 1,
+  "moviefilein/TOP": 1,
+  "noise/CHOP": 1,
+  "phong/MAT": 1,
+  "texture/SOP": 1
  },
  "comps": [
   {
@@ -18,6 +34,13 @@
    "children": 6,
    "nodes": 11,
    "info": 2,
+   "families": {
+    "TOP": 6,
+    "SOP": 2,
+    "CHOP": 1,
+    "COMP": 1,
+    "MAT": 1
+   },
    "file": "example_network_export.json"
   },
   {
@@ -26,7 +49,29 @@
    "depth": 1,
    "children": 5,
    "nodes": 5,
+   "families": {
+    "SOP": 2,
+    "TOP": 2,
+    "MAT": 1
+   },
    "file": "example_network_export.json"
   }
- ]
+ ],
+ "crossComp": {
+  "about": "Graph edges, [kind, from, to, detail] as in the main \"graph\", whose ends are in different top-level COMPs of the root. A node directly in the root counts as the root's own. These are the places where one part of the project depends on another.",
+  "edges": [
+   [
+    "wire",
+    "/project1/displace1",
+    "/project1/geo1",
+    "0->0"
+   ],
+   [
+    "wire",
+    "/project1/geo1",
+    "/project1/out1",
+    "0->0"
+   ]
+  ]
+ }
 }
