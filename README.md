@@ -116,7 +116,7 @@ update_claude_md()
 
 ## Requirements
 
-- TouchDesigner 099 for `export_network.py` (tested on 2025.33230 and 2025.33500, macOS)
+- TouchDesigner 099 for `export_network.py` (tested on 2025.33230, 2025.33500 and 2025.33550, macOS)
 - Python 3.6+ for `generate_network_summary.py` (no external dependencies)
 
 ## License
