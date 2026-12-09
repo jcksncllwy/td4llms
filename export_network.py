@@ -1,5 +1,5 @@
 """
-export_network.py   Version 2026-12-06.31
+export_network.py   Version 2026-12-08.32
 
 Export a TouchDesigner network to JSON (plus a README and sidecar files) so an LLM
 such as Claude Code or GitHub Copilot can read it, and so problems in the project
@@ -14,7 +14,9 @@ Outputs, next to the .toe file:
                                              (.jsonl with OUTPUT_FORMAT = 'jsonl': one node per line)
     <project>_network_export_files/          sidecar folder
         00_README.md                         how to read the export, outline, diagnostics summary
-        01_index.json                        one entry per COMP: size, problems inside, where its detail is
+        01_index.json                        one entry per COMP: size, families, problems inside, where its detail is;
+                                             plus a type census and the edges that cross between top-level COMPs
+        02_connections.tsv                   the graph, one edge per line: kind, from, to, detail (grep-friendly)
         *__comp.json                         parts of a large export (see SPLIT_JSON_OVER_KB)
         *.txt / *.json                       large DAT text/tables and CHOP samples (not truncated)
     Each export first deletes the README and sidecar files the previous export left in the
@@ -58,6 +60,7 @@ Options (edit below):
     EXCLUDE_PATHS        glob patterns of operator paths to leave out (a stub is kept)
     INCLUDE_ONLY         glob patterns; when set, only matching subtrees get full detail
     SKIP_CLONE_CHILDREN  do not export the children of cloned COMPs (they mirror the master)
+    SKIP_SYSTEM_COMPS    leave out TouchDesigner's own COMPs (SYSTEM_COMPS: /sys, /ui, /local); their size is counted
     WRITE_TIMESTAMPED_COPY also keep a dated copy of each export in a history folder
     INCLUDE_ANNOTATIONS  export annotations / comments / network boxes and the nodes they enclose
     COMPARE_WITH_PREVIOUS summarise what changed since the previous export (read before it is overwritten)
@@ -69,6 +72,7 @@ Options (edit below):
     OUTPUT_MODE          'full', 'compact' (same content, fewer tokens) or 'summary' (structure and problems only)
     OUTPUT_FORMAT        'json' (nested) or 'jsonl' (one node per line, meta and graph on line 1)
     WRITE_GRAPH          add a top-level edge list of every wire and resolved reference
+    WRITE_CONNECTIONS_TSV also write that edge list to 02_connections.tsv, one edge per line
 """
 
 import json
@@ -98,7 +102,9 @@ INCLUDE_ONLY          = []     # e.g. ['/project1/myComp*']  empty = everything 
 ALSO_EXCLUDE_NAMES    = ['export_on_save']  # helper operators (by name) that should not appear in the export
 SKIP_CLONE_CHILDREN   = True   # children of COMPs that clone a master are replicas; skip them
 CHECK_SCRIPTS         = True   # static Python check of script DATs (syntax, never-assigned names)
-SKIP_SYSTEM_COMPS    = True   # when the root is '/', skip TouchDesigner's own /sys, /ui and /local
+SKIP_SYSTEM_COMPS     = True   # skip TouchDesigner's own COMPs listed in SYSTEM_COMPS (counted in meta, not exported)
+SYSTEM_COMPS          = ['/sys', '/ui', '/local']  # /local holds TD's timeline, MIDI and variables; remove it
+                               # from this list if you keep your own operators there
 PROGRESS_EVERY        = 250    # print a progress line every N nodes (0 = off)
 EXTRA_KNOWN_NAMES     = []     # names that exist in your callback namespaces but not in td/builtins (e.g. injected classes)
 MAP_REFERENCES        = True   # map references: op('...'), parent()/parent.Shortcut, op./iop./ipar. shortcuts,
@@ -125,9 +131,10 @@ OUTPUT_MODE           = 'full'  # 'full'    = everything (default)
 OUTPUT_FORMAT         = 'json'  # 'json'  = one nested JSON file
                                 # 'jsonl' = one line per node (grep-friendly); line 1 holds meta and the graph
 WRITE_GRAPH           = True    # add a top-level "graph": every wire and resolved reference as one edge list
+WRITE_CONNECTIONS_TSV = True    # also write the graph as 02_connections.tsv (one edge per line, for grep)
 # ------------------------------------------------------------------------------
 
-SCRIPT_VERSION = "2026-12-06.31"
+SCRIPT_VERSION = "2026-12-08.32"
 _SELF_MARKER = "EXPORT_NETWORK_SCRIPT_MARKER"   # lets the script recognise its own DAT when run via exec()
 
 # Populated at export time; reset in the main block at the bottom.
@@ -146,6 +153,7 @@ _never_cooked  = []     # paths of nodes TouchDesigner has never cooked (so neve
 _excluded      = []     # operator paths left out by EXCLUDE_PATHS
 _node_count    = 0
 _skipped_system = []
+_skipped_system_nodes = [0]   # operators inside the skipped system COMPs (counted, not exported)
 _t0            = 0.0
 _self_path     = None
 _once          = set()  # messages already logged once (avoids per-node spam)
@@ -256,7 +264,7 @@ def _write_sidecar(filename, content, operator, content_type):
     return filename
 
 
-_RE_OWN_OUTPUT = re.compile(r'^(00_README\.md|01_index\.json|.+__(text\.txt|table\.json|chop\.json|comp\.json))$')
+_RE_OWN_OUTPUT = re.compile(r'^(00_README\.md|01_index\.json|02_connections\.tsv|.+__(text\.txt|table\.json|chop\.json|comp\.json))$')
 
 
 def _clear_old_outputs(folder):
@@ -1734,8 +1742,12 @@ def serialize_op(operator, depth=0, within_match=False):
                     _collect_annotations(operator, node)
                 children = []
                 for child in sorted(operator.children, key=lambda c: c.name):
-                    if SKIP_SYSTEM_COMPS and path == '/' and child.name in ('sys', 'ui', 'local'):
+                    if SKIP_SYSTEM_COMPS and child.path in SYSTEM_COMPS:
                         _skipped_system.append(child.path)
+                        try:
+                            _skipped_system_nodes[0] += 1 + len(child.findChildren())
+                        except Exception as e:
+                            _log_export_issue(child, 'counting a skipped system COMP', e)
                         continue
                     if child.type == 'annotate':
                         continue   # reported in `annotations` on this COMP
@@ -2222,7 +2234,7 @@ def _ancestors(path):
     return out
 
 
-def _build_index(meta, network, parts, main_file):
+def _build_index(meta, network, parts, main_file, graph=None):
     """One entry per COMP: what is inside it and where to read it."""
     comps = [n for n in _walk(network) if n.get('family') == 'COMP' or n is network]
     by_path = {n['path']: {'path': n['path'], 'type': n.get('type'), 'depth': 0,
@@ -2232,7 +2244,13 @@ def _build_index(meta, network, parts, main_file):
     for n in comps:
         e = by_path[n['path']]
         e['depth'] = n['path'].rstrip('/').count('/') - root_depth
-        e['nodes'] = sum(1 for _ in _walk(n)) - 1
+        below = [x for x in _walk(n) if x is not n]
+        e['nodes'] = len(below)
+        fams = {}
+        for x in below:
+            fams[x.get('family') or '?'] = fams.get(x.get('family') or '?', 0) + 1
+        if fams:
+            e['families'] = dict(sorted(fams.items(), key=lambda kv: (-kv[1], kv[0])))
         if n.get('annotations'):
             e['notes'] = len(n['annotations'])
         if n.get('customPars'):
@@ -2271,19 +2289,59 @@ def _build_index(meta, network, parts, main_file):
         for k in ('errors', 'warnings', 'info'):
             if not e[k]:
                 del e[k]
-    return {
+
+    all_nodes = list(_walk(network))
+    census = {}
+    for x in all_nodes:
+        k = f"{x.get('type')}/{x.get('family')}"
+        census[k] = census.get(k, 0) + 1
+    totals = {'exportedNodes': len(all_nodes)}
+    sys_skipped = (meta.get('stats') or {}).get('systemNodesSkipped')
+    if sys_skipped is not None:
+        totals['systemNodesSkipped'] = sys_skipped
+        totals['systemComps'] = meta.get('skippedSystemComps')
+
+    # Edges whose two ends sit in different top-level COMPs (a node directly in the root counts as the root's own).
+    cross = []
+    if graph and network:
+        rp = network['path'].rstrip('/')
+        top_comps = {c['path'] for c in network.get('children', []) if c.get('family') == 'COMP'}
+
+        def area(p):
+            if not p.startswith(rp + '/'):
+                return network['path'] if p == network['path'] else None
+            top = rp + '/' + p[len(rp) + 1:].split('/', 1)[0]
+            return top if top in top_comps else network['path']
+        for kind, a, b, detail in graph['edges']:
+            aa, ab = area(a), area(b)
+            if aa and ab and aa != ab:
+                cross.append([kind, a, b, detail])
+
+    out = {
         'about': ('Map of this export, one entry per COMP. "nodes" counts every exported node below it; '
                   'errors/warnings/info count meta.diagnostics at or below it. "file" is where the COMP\'s node is; '
                   'a COMP with "detailFile" was moved to that file and the main tree keeps only a stub. '
-                  'Use it to decide what to open; the JSON has the detail.'),
+                  'Use it to decide what to open; the JSON has the detail. "families" counts the exported nodes below '
+                  'each COMP by family; "typeCensus" counts the whole export by type/family; "totals" also counts '
+                  'the operators inside the skipped TouchDesigner system COMPs.'),
         'exportedAt': meta.get('exportedAt'),
         'scriptVersion': meta.get('scriptVersion'),
         'root': network['path'] if network else None,
         'mainFile': main_file,
         'parts': sorted(set(parts.values())),
         'diagnosticSummary': meta.get('diagnosticSummary'),
+        'totals': totals,
+        'typeCensus': dict(sorted(census.items(), key=lambda kv: (-kv[1], kv[0]))),
         'comps': entries,
     }
+    if graph is not None:
+        out['crossComp'] = {
+            'about': ('Graph edges, [kind, from, to, detail] as in the main "graph", whose ends are in different '
+                      'top-level COMPs of the root. A node directly in the root counts as the root\'s own. '
+                      'These are the places where one part of the project depends on another.'),
+            'edges': cross,
+        }
+    return out
 
 
 def _outline(node, indent, lines):
@@ -2394,7 +2452,11 @@ def _build_readme(meta, network):
     L.append('- This file: orientation, a summary of the diagnostics, and an outline of the network.')
     if meta.get('index'):
         L.append('- `01_index.json` (this folder): one entry per COMP with its node count, the problems at or below it, '
-                 'notes, custom parameters and the file that holds it. For a large project, read it first and open only what you need.')
+                 'notes, custom parameters, its families and the file that holds it, plus a census of the whole export by type and '
+                 'the connections that cross between top-level COMPs (`crossComp`). For a large project, read it first and open only what you need.')
+    if meta.get('connectionsFile'):
+        L.append('- `02_connections.tsv` (this folder): the `graph` as one edge per line (kind, from, to, detail). '
+                 'Grep it for an operator path to see everything wired to or referencing it.')
     if meta.get('split'):
         L.append(f"- The export was split: {len(meta['split']['parts'])} large COMP subtree(s) are in `*__comp.json` files in this "
                  'folder. In the main JSON each is a stub with `detailFile`. The outline below shows the whole network.')
@@ -2726,6 +2788,7 @@ try:
     _full_parts    = {}
     _excluded      = []
     _skipped_system = []
+    _skipped_system_nodes = [0]
     _node_count    = 0
     _t0            = time.time()
     _once          = set()
@@ -2838,7 +2901,8 @@ try:
             'projectFolder': _export_dir,
             'tdProcess':     os.getpid(),   # opId values only match between exports made by the same process
             'rootPath':      network['path'] if network else None,
-            'stats': {'nodesVisited': _node_count, 'seconds': round(time.time() - _t0, 1)},
+            'stats': dict({'nodesVisited': _node_count, 'seconds': round(time.time() - _t0, 1)},
+                          **({'systemNodesSkipped': _skipped_system_nodes[0]} if _skipped_system else {})),
             'skippedSystemComps': _skipped_system or None,
             'howToRead': (
                 f'Start with {_export_name}_files/{_readme_name} if present: it summarises the diagnostics and '
@@ -2853,6 +2917,7 @@ try:
             ),
             'outputMode':    OUTPUT_MODE,
             'graphEdges':    len(_graph['edges']) if _graph else None,
+            'connectionsFile': f'{_export_name}_files/02_connections.tsv' if (_graph and WRITE_CONNECTIONS_TSV) else None,
             'readme':        f'{_export_name}_files/{_readme_name}' if WRITE_README else None,
             'diagnosticSummary': _summary,
             'changes': _changes,
@@ -2882,6 +2947,8 @@ try:
                 'outputMode':         OUTPUT_MODE,
                 'outputFormat':       OUTPUT_FORMAT,
                 'writeGraph':         WRITE_GRAPH,
+                'writeConnectionsTsv': WRITE_CONNECTIONS_TSV if WRITE_GRAPH else None,
+                'skipSystemComps':    SYSTEM_COMPS if SKIP_SYSTEM_COMPS else False,
             },
             'sidecarFolder': (_export_name + '_files') if _sidecar_files else None,
             'sidecarNote': (
@@ -2918,7 +2985,7 @@ try:
                          'Diagnostics, references and the index stay complete in this file.'),
                 'parts': sorted(set(_parts.values())),
             }
-    _index = _build_index(data['meta'], network, _parts, _main_file) if (WRITE_INDEX and network) else None
+    _index = _build_index(data['meta'], network, _parts, _main_file, _graph) if (WRITE_INDEX and network) else None
     if _index is not None:
         data['meta']['index'] = f'{_export_name}_files/01_index.json'
 
@@ -2950,6 +3017,13 @@ try:
     if _index is not None:
         with open(_fs(os.path.join(_sidecar_dir, '01_index.json')), 'w', encoding='utf-8') as f:
             json.dump(_index, f, indent=1, default=str)
+    if _graph and WRITE_CONNECTIONS_TSV:
+        def _tsv_cell(v):
+            return ' '.join(str(v if v is not None else '').split())   # no tabs or line breaks inside a cell
+        with open(_fs(os.path.join(_sidecar_dir, '02_connections.tsv')), 'w', encoding='utf-8') as f:
+            f.write('\t'.join(_graph['columns']) + '\n')
+            for e in _graph['edges']:
+                f.write('\t'.join(_tsv_cell(x) for x in e) + '\n')
 
     if WRITE_TIMESTAMPED_COPY:
         _history_dir = os.path.join(_export_dir, _export_name + '_history')

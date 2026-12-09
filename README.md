@@ -35,7 +35,7 @@ To re-export on every save, paste `export_on_save.py` into an Execute DAT named 
 - **References** — what each node depends on (`op(...)`, `parent.Shortcut`, OP parameters, CHOP exports) and what depends on it
 - **Annotations** — comments and network boxes, and which nodes each one encloses
 - **Changes since the previous export** — nodes added, removed, renamed or changed, and problems that are new or fixed
-- **For large projects** — `01_index.json` maps each COMP. A JSON over 1 MB is split into per-COMP part files.
+- **For large projects** — `01_index.json` maps each COMP (size, families, problems inside). It also has a count of the whole export by operator type, and the connections that cross between top-level COMPs. `02_connections.tsv` lists the graph one edge per line, for grep. A JSON over 1 MB is split into per-COMP part files.
 
 ## Example
 
@@ -48,11 +48,13 @@ The options are at the top of `export_network.py`, each with a comment. The main
 - **`START_PATH`** — the root to export: `".."` is the COMP holding the script (default), `"/"` is the whole project
 - **`MAX_DEPTH`** — how many COMP levels to recurse into (default 10)
 - **`EXCLUDE_PATHS` / `INCLUDE_ONLY`** — glob patterns that leave subtrees out, or limit full detail to some
+- **`SKIP_SYSTEM_COMPS` / `SYSTEM_COMPS`** — leave out TouchDesigner's own COMPs (default `/sys`, `/ui` and `/local`); the export still counts the operators in them. `/local` holds TD's timeline, MIDI and variables, so take it out of the list only if you keep your own operators there
 - **`INCLUDE_DEFAULTS`** — also export parameters at their default value
 - **`COMPARE_WITH_PREVIOUS`** — summarise changes since the last export
 - **`OUTPUT_MODE`** — `full` (default); `compact`, the same information in fewer tokens (no indentation, constant parameters as bare values); or `summary`, structure and problems only (no parameters, DAT content or CHOP samples)
 - **`OUTPUT_FORMAT`** — `json` (default), or `jsonl` with one node per line, which is easy to grep. Line 1 holds `meta` and `graph`.
 - **`WRITE_GRAPH`** — add the top-level relationship graph (default on)
+- **`WRITE_CONNECTIONS_TSV`** — also write the graph to `02_connections.tsv` (default on)
 
 ## Generate Network Overview
 
